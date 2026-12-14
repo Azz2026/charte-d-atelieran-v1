@@ -1,0 +1,2034 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
+    <title>Workflow Collaboratif — ATELIERAN</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:ital,wght@0,300;0,400;0,500;0,600;1,400&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --ink-black: #0a0a0a;
+            --ink-dark: #262626;
+            --ink-muted: #525252;
+            --ink-faint: #a3a3a3;
+            --grid-line: #f0f0f0;
+            --grid-major: #e5e5e5;
+            --paper-white: #ffffff;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            background-color: var(--paper-white);
+            color: var(--ink-black);
+            font-family: 'Inter', sans-serif;
+            overflow-x: hidden;
+            margin: 0;
+            padding: 0;
+            /* Grille millimétrée architecturale discrète */
+            background-image: 
+                linear-gradient(to right, var(--grid-major) 1px, transparent 1px),
+                linear-gradient(to bottom, var(--grid-major) 1px, transparent 1px),
+                linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
+                linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
+            background-size: 100px 100px, 100px 100px, 20px 20px, 20px 20px;
+            background-position: -1px -1px;
+        }
+
+        .font-mono-tech {
+            font-family: 'IBM Plex Mono', monospace;
+        }
+
+        /* Animations de flux SVG (tirets en mouvement) */
+        @keyframes flowForward {
+            to {
+                stroke-dashoffset: -24;
+            }
+        }
+
+        @keyframes flowBackward {
+            to {
+                stroke-dashoffset: 24;
+            }
+        }
+
+        .flow-line-forward {
+            stroke-dasharray: 6 6;
+            animation: flowForward 1.1s linear infinite;
+        }
+
+        .flow-line-backward {
+            stroke-dasharray: 3 5;
+            animation: flowBackward 1.4s linear infinite;
+        }
+
+        .flow-line-active {
+            stroke: var(--ink-black) !important;
+            stroke-width: 2.2px !important;
+            animation-duration: 0.55s !important;
+        }
+
+        .flow-line-dimmed {
+            opacity: 0.2;
+        }
+
+        /* Style dessin au trait des noeuds (contour simple épuré) */
+        .arch-node {
+            background: #ffffff;
+            border: 1px solid var(--ink-black);
+            transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), border-width 0.15s ease, background-color 0.15s ease;
+            cursor: pointer;
+            position: relative;
+            user-select: none;
+        }
+
+        .arch-node:hover {
+            transform: translateY(-2px);
+            background-color: #fafafa;
+        }
+
+        .arch-node.selected {
+            border-width: 2px;
+            background-color: #ffffff;
+        }
+
+        .arch-node.dimmed {
+            opacity: 0.35;
+            border-style: dashed;
+        }
+
+        /* Boutons minimalistes au trait (contour simple) */
+        .line-btn {
+            background: #ffffff;
+            border: 1px solid var(--ink-black);
+            color: var(--ink-black);
+            transition: all 0.15s ease;
+            touch-action: manipulation;
+        }
+
+        .line-btn:hover:not(:disabled) {
+            background-color: #f5f5f5;
+        }
+
+        .line-btn:active:not(:disabled) {
+            background-color: #ebebeb;
+        }
+
+        .line-btn.active-mode {
+            border-width: 2px;
+            font-weight: 600;
+        }
+
+        .line-btn:disabled {
+            opacity: 0.35;
+            cursor: not-allowed;
+            border-style: dashed;
+        }
+
+        /* Zone viewport panoramique / zoomable */
+        #viewport-wrapper {
+            touch-action: pan-y;
+            overflow: hidden;
+            position: relative;
+        }
+
+        #zoom-stage {
+            transform-origin: 0 0;
+            transition: transform 0.15s ease-out;
+            will-change: transform;
+        }
+
+        #zoom-stage.is-dragging {
+            transition: none;
+        }
+
+        /* Scrollbar fine monochrome */
+        ::-webkit-scrollbar {
+            width: 5px;
+            height: 5px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #ffffff;
+            border-left: 1px solid #e5e5e5;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #0a0a0a;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col justify-between selection:bg-black selection:text-white">
+
+    <!-- En-tête technique / Cartouche supérieur -->
+    <header class="w-full border-b border-black bg-white/95 backdrop-blur-xs sticky top-0 z-30">
+        <div class="max-w-[1680px] mx-auto px-3 sm:px-6 py-2.5 sm:py-3 flex flex-col xl:flex-row xl:items-center xl:justify-between gap-2.5">
+            
+            <!-- Titre & Référence Plan -->
+            <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2.5 sm:gap-3 min-w-0">
+                    <!-- Icône boussole / repère architectural -->
+                    <div class="w-9 h-9 sm:w-10 sm:h-10 border border-black flex items-center justify-center shrink-0 relative">
+                        <svg viewBox="0 0 36 36" class="w-6 h-6 sm:w-7 sm:h-7 stroke-black fill-none" stroke-width="1">
+                            <circle cx="18" cy="18" r="13" stroke-dasharray="2 2"/>
+                            <line x1="18" y1="2" x2="18" y2="34"/>
+                            <line x1="2" y1="18" x2="34" y2="18"/>
+                            <polygon points="18,6 21,18 18,15 15,18" stroke-width="1.2"/>
+                        </svg>
+                    </div>
+                    <div class="min-w-0">
+                        <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                            <span class="font-mono-tech text-[10px] sm:text-[11px] uppercase tracking-widest px-1.5 py-0.5 border border-black">SCHÉMA SYNOPTIQUE // BIM WF 01</span>
+                            <span class="hidden sm:inline font-mono-tech text-[11px] text-neutral-500">ÉCHELLE : SYSTÉMIQUE</span>
+                        </div>
+                        <h1 class="text-sm sm:text-base lg:text-lg font-semibold tracking-tight uppercase mt-0.5 truncate">
+                            Workflow Collaboratif ATELIERAN
+                        </h1>
+                    </div>
+                </div>
+
+                <!-- Bouton bascule fiche technique sur mobile/tablette -->
+                <button id="btn-toggle-drawer" onclick="toggleMobileInspector()" class="xl:hidden line-btn px-2.5 py-1.5 text-[11px] font-mono-tech uppercase shrink-0 flex items-center gap-1.5">
+                    <span>Fiche</span>
+                    <span id="drawer-badge" class="border border-black px-1 text-[10px] font-semibold">ARCHI 02</span>
+                </button>
+            </div>
+
+            <!-- Barre d'outils de simulation, filtres et exportations -->
+            <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                <button id="btn-simulate" onclick="toggleSimulation()" class="line-btn px-2.5 sm:px-3 py-1.5 text-[11px] sm:text-xs font-mono-tech uppercase flex items-center gap-1.5">
+                    <svg id="icon-play" viewBox="0 0 16 16" class="w-3 h-3 sm:w-3.5 sm:h-3.5 stroke-black fill-none" stroke-width="1.4">
+                        <polygon points="4,2 14,8 4,14"/>
+                    </svg>
+                    <span id="btn-simulate-text">Simuler un cycle</span>
+                </button>
+
+                <!-- Contrôles pas-à-pas (visibles pendant la simulation) -->
+                <div id="sim-stepper" class="hidden items-center gap-1 border border-black px-1.5 py-1 bg-white">
+                    <button onclick="prevSimStep()" id="btn-prev-step" class="line-btn px-2 py-0.5 text-xs font-mono-tech" title="Étape précédente">&larr;</button>
+                    <span id="sim-step-indicator" class="font-mono-tech text-[11px] px-1 font-medium">1/5</span>
+                    <button onclick="nextSimStep()" id="btn-next-step" class="line-btn px-2 py-0.5 text-xs font-mono-tech" title="Étape suivante">&rarr;</button>
+                </div>
+
+                <button id="btn-toggle-feedback" onclick="toggleFeedbackLoops()" class="line-btn active-mode px-2.5 sm:px-3 py-1.5 text-[11px] sm:text-xs font-mono-tech uppercase flex items-center gap-1.5" title="Afficher ou masquer les boucles de rétroaction">
+                    <span class="inline-block w-2.5 sm:w-3 border-t border-dashed border-black"></span>
+                    <span>Rétroactions</span>
+                </button>
+
+                <!-- Boutons d'exportation directe JPEG & GIF optimisé -->
+                <div class="flex items-center gap-1.5 border-l border-black pl-1.5 sm:pl-2">
+                    <button id="btn-export-jpeg" onclick="exportDiagramJPEG()" class="line-btn px-2.5 py-1.5 text-[11px] sm:text-xs font-mono-tech uppercase flex items-center gap-1.5" title="Télécharger le plan haute netteté au format JPEG">
+                        <svg viewBox="0 0 16 16" class="w-3.5 h-3.5 stroke-black fill-none" stroke-width="1.2">
+                            <rect x="2" y="2" width="12" height="12"/>
+                            <circle cx="5.5" cy="5.5" r="1"/>
+                            <polyline points="2,12 6,8 9,11 11,9 14,12"/>
+                        </svg>
+                        <span>Export JPEG</span>
+                    </button>
+
+                    <button id="btn-export-gif" onclick="exportDiagramGIF()" class="line-btn px-2.5 py-1.5 text-[11px] sm:text-xs font-mono-tech uppercase flex items-center gap-1.5" title="Générer et télécharger une animation GIF optimisée noir et blanc">
+                        <svg viewBox="0 0 16 16" class="w-3.5 h-3.5 stroke-black fill-none" stroke-width="1.2">
+                            <rect x="2" y="3" width="12" height="10"/>
+                            <polygon points="6.5,5.5 11,8 6.5,10.5"/>
+                        </svg>
+                        <span id="btn-gif-label">Export GIF</span>
+                    </button>
+                </div>
+
+                <button onclick="resetView()" class="line-btn px-2 py-1.5 text-[11px] sm:text-xs font-mono-tech uppercase" title="Réinitialiser la vue et le zoom">
+                    Réinit.
+                </button>
+            </div>
+        </div>
+
+        <!-- Barre de progression d'exportation (JPEG / GIF) -->
+        <div id="export-status-bar" class="hidden border-t border-black bg-white px-3 sm:px-6 py-2">
+            <div class="max-w-[1680px] mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div class="flex items-center gap-2.5">
+                    <span id="export-status-badge" class="font-mono-tech text-[11px] border border-black px-1.5 py-0.5 uppercase font-semibold">EXPORT EN COURS</span>
+                    <span id="export-status-text" class="font-mono-tech text-xs">Préparation du rendu vectoriel haute définition...</span>
+                </div>
+                <div class="w-full sm:w-56 h-3 border border-black p-0.5 bg-white">
+                    <div id="export-progress-fill" class="h-full bg-black transition-all duration-150" style="width: 0%;"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Bandeau d'état de simulation (contextuel) -->
+        <div id="sim-banner" class="hidden border-t border-black bg-white px-3 sm:px-6 py-2">
+            <div class="max-w-[1680px] mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 sm:gap-2">
+                <div class="flex items-center gap-2">
+                    <span class="font-mono-tech text-[11px] border border-black px-1.5 py-0.5 uppercase font-semibold shrink-0" id="sim-badge">CYCLE MODIF #04</span>
+                    <p class="text-xs sm:text-sm font-mono-tech" id="sim-description">
+                        Initialisation du scénario de révision architecturale...
+                    </p>
+                </div>
+                <div class="font-mono-tech text-[11px] text-neutral-600 shrink-0" id="sim-deliverable">
+                    LIVRABLE EN TRANSIT : AUCUN
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Zone principale : Canevas interactif + Panneau latéral Fiche Technique -->
+    <main class="flex-1 max-w-[1680px] w-full mx-auto px-2.5 sm:px-5 lg:px-6 py-3 sm:py-5 grid grid-cols-1 xl:grid-cols-12 gap-4 sm:gap-5 items-start">
+        
+        <!-- Colonne Gauche/Centre : Diagramme Architectural Interactif (8 cols sur xl) -->
+        <section class="xl:col-span-8 flex flex-col gap-3 sm:gap-4 min-w-0">
+            
+            <!-- Cadre technique du schéma -->
+            <div class="border border-black bg-white relative p-2.5 sm:p-4 lg:p-5 overflow-hidden">
+                
+                <!-- Repères supérieurs + Contrôles Zoom & Panoramique -->
+                <div class="flex flex-wrap justify-between items-center gap-2 border-b border-dashed border-neutral-300 pb-2 mb-3 font-mono-tech text-[10px] text-neutral-600 uppercase">
+                    <div class="flex items-center gap-2">
+                        <span>ÉCOSYSTÈME BIM COLLABORATIF ATELIERAN</span>
+                    </div>
+
+                    <!-- Contrôles de zoom adaptatifs pour tactile et desktop -->
+                    <div class="flex items-center gap-1 ml-auto">
+                        <span class="hidden sm:inline text-[10px] text-neutral-500 mr-1">ZOOM :</span>
+                        <button onclick="adjustZoom(-0.15)" class="line-btn px-2 py-0.5 text-xs font-mono-tech" title="Dézoomer">&minus;</button>
+                        <span id="zoom-level-label" class="px-1.5 text-[11px] font-semibold text-black min-w-[44px] text-center">100%</span>
+                        <button onclick="adjustZoom(0.15)" class="line-btn px-2 py-0.5 text-xs font-mono-tech" title="Zoomer">+</button>
+                        <button onclick="resetZoom()" class="line-btn px-1.5 py-0.5 text-[10px] font-mono-tech ml-0.5" title="Ajuster à l'écran">Ajuster</button>
+                    </div>
+                </div>
+
+                <!-- Conteneur viewport zoomable et déplaçable au doigt/souris -->
+                <div id="viewport-wrapper" class="w-full">
+                    <div id="zoom-stage" class="w-full">
+                        <!-- Conteneur relatif pour le SVG des liaisons + Cartes HTML des pôles -->
+                        <div id="diagram-canvas" class="relative w-full min-h-[480px] sm:min-h-[500px] lg:min-h-[510px]">
+                            
+                            <!-- Calque SVG pour les flèches, courbes de rétroaction et particules -->
+                            <svg id="connections-svg" class="absolute inset-0 w-full h-full pointer-events-none z-0" preserveAspectRatio="none">
+                                <defs>
+                                    <!-- Marqueur flèche pleine (trait fin noir) -->
+                                    <marker id="arrow-solid" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                                        <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="none" stroke="#0a0a0a" stroke-width="1.3"/>
+                                    </marker>
+                                    <!-- Marqueur flèche ouverte (rétroaction) -->
+                                    <marker id="arrow-feedback" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                                        <path d="M 1.5 1.5 L 8.5 5 L 1.5 8.5" fill="none" stroke="#0a0a0a" stroke-width="1.2"/>
+                                    </marker>
+                                    <!-- Marqueur cercle origine -->
+                                    <marker id="dot-origin" viewBox="0 0 8 8" refX="4" refY="4" markerWidth="5" markerHeight="5">
+                                        <circle cx="4" cy="4" r="2.5" fill="#ffffff" stroke="#0a0a0a" stroke-width="1.2"/>
+                                    </marker>
+                                </defs>
+                                <g id="paths-layer"></g>
+                                <g id="particles-layer"></g>
+                                <g id="labels-layer"></g>
+                            </svg>
+
+                            <!-- Grille de positionnement responsive des 5 pôles du workflow -->
+                            <div class="relative z-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-y-8 sm:gap-y-12 lg:gap-y-16 gap-x-4 sm:gap-x-6 lg:gap-x-8 pt-1 pb-4">
+                                
+                                <!-- PÔLE 1 : CLIENT / MAÎTRE D'OUVRAGE -->
+                                <div class="flex justify-center lg:justify-start">
+                                    <article id="node-client" data-node="client" onclick="selectNode('client')" onmouseenter="hoverNode('client')" onmouseleave="unhoverNode()" class="arch-node w-full max-w-[300px] sm:max-w-[280px] p-3 sm:p-3.5">
+                                        <div class="flex items-center justify-between border-b border-black pb-2 mb-2">
+                                            <span class="font-mono-tech text-[11px] font-semibold">01 // CLIENT</span>
+                                            <svg viewBox="0 0 24 24" class="w-5 h-5 stroke-black fill-none" stroke-width="1.2">
+                                                <rect x="3" y="3" width="18" height="18"/>
+                                                <circle cx="12" cy="9" r="3"/>
+                                                <path d="M6.5 19c1-3 3.2-4.5 5.5-4.5s4.5 1.5 5.5 4.5"/>
+                                            </svg>
+                                        </div>
+                                        <h2 class="text-sm font-semibold uppercase tracking-tight">Maître d'Ouvrage (Client)</h2>
+                                        <ul class="mt-2 space-y-1 text-xs text-neutral-700 font-mono-tech">
+                                            <li>+ Expression des besoins</li>
+                                            <li>+ Programme architectural</li>
+                                            <li>+ Enveloppe budgétaire</li>
+                                        </ul>
+                                        <div class="mt-3 pt-2 border-t border-dashed border-neutral-400 flex justify-between items-center text-[10px] font-mono-tech text-neutral-600">
+                                            <span>ÉTAPE : PROGRAMME</span>
+                                            <span>[DÉTAILS &rarr;]</span>
+                                        </div>
+                                    </article>
+                                </div>
+
+                                <!-- PÔLE 2 : ATELIERAN ARCHITECTURE -->
+                                <div class="flex justify-center">
+                                    <article id="node-architecte" data-node="architecte" onclick="selectNode('architecte')" onmouseenter="hoverNode('architecte')" onmouseleave="unhoverNode()" class="arch-node w-full max-w-[300px] sm:max-w-[280px] p-3 sm:p-3.5">
+                                        <div class="flex items-center justify-between border-b border-black pb-2 mb-2">
+                                            <span class="font-mono-tech text-[11px] font-semibold">02 // ATELIERAN</span>
+                                            <svg viewBox="0 0 24 24" class="w-5 h-5 stroke-black fill-none" stroke-width="1.2">
+                                                <path d="M12 3L4 21M12 3l8 18M7 14h10"/>
+                                                <circle cx="12" cy="5" r="1.5"/>
+                                            </svg>
+                                        </div>
+                                        <h2 class="text-sm font-semibold uppercase tracking-tight">ATELIERAN Architecture</h2>
+                                        <ul class="mt-2 space-y-1 text-xs text-neutral-700 font-mono-tech">
+                                            <li>+ Esquisse & Avant Projet</li>
+                                            <li>+ Parti architectural</li>
+                                            <li>+ Synthèse & coordination</li>
+                                        </ul>
+                                        <div class="mt-3 pt-2 border-t border-dashed border-neutral-400 flex justify-between items-center text-[10px] font-mono-tech text-neutral-600">
+                                            <span>ESQUISSE &rarr; EXÉCUTION</span>
+                                            <span>[DÉTAILS &rarr;]</span>
+                                        </div>
+                                    </article>
+                                </div>
+
+                                <!-- PÔLE 3 : BIM & MODÉLISATION -->
+                                <div class="flex justify-center lg:justify-end">
+                                    <article id="node-bim" data-node="bim" onclick="selectNode('bim')" onmouseenter="hoverNode('bim')" onmouseleave="unhoverNode()" class="arch-node w-full max-w-[300px] sm:max-w-[280px] p-3 sm:p-3.5">
+                                        <div class="flex items-center justify-between border-b border-black pb-2 mb-2">
+                                            <span class="font-mono-tech text-[11px] font-semibold">03 // BIM 3D</span>
+                                            <svg viewBox="0 0 24 24" class="w-5 h-5 stroke-black fill-none" stroke-width="1.2">
+                                                <polygon points="12,2 21,7 21,17 12,22 3,17 3,7"/>
+                                                <polyline points="3,7 12,12 21,7"/>
+                                                <line x1="12" y1="12" x2="12" y2="22"/>
+                                            </svg>
+                                        </div>
+                                        <h2 class="text-sm font-semibold uppercase tracking-tight">BIM & Modélisation</h2>
+                                        <ul class="mt-2 space-y-1 text-xs text-neutral-700 font-mono-tech">
+                                            <li>+ Maquette 3D paramétrique</li>
+                                            <li>+ Plans d'exécution</li>
+                                            <li>+ Détails techniques & coupes</li>
+                                        </ul>
+                                        <div class="mt-3 pt-2 border-t border-dashed border-neutral-400 flex justify-between items-center text-[10px] font-mono-tech text-neutral-600">
+                                            <span>FORMAT : IFC / RVT / DWG</span>
+                                            <span>[DÉTAILS &rarr;]</span>
+                                        </div>
+                                    </article>
+                                </div>
+
+                                <!-- Encart Référentiel ATELIERAN (visible sur tablette/desktop) -->
+                                <div class="hidden sm:flex items-center justify-center">
+                                    <div class="border border-dashed border-neutral-500 p-3 max-w-[230px] text-center bg-white/90">
+                                        <div class="font-mono-tech text-[10px] uppercase tracking-wider text-neutral-600">ÉCOSYSTÈME ATELIERAN</div>
+                                        <div class="font-mono-tech text-xs font-medium mt-1">Serveur Collaboratif</div>
+                                        <div class="font-mono-tech text-[10px] text-neutral-500 mt-1">Détection de collisions & contrôle des indices (A, B, C...)</div>
+                                    </div>
+                                </div>
+
+                                <!-- PÔLE 4 : INGÉNIERIE & BUREAUX D'ÉTUDES -->
+                                <div class="flex justify-center">
+                                    <article id="node-bet" data-node="bet" onclick="selectNode('bet')" onmouseenter="hoverNode('bet')" onmouseleave="unhoverNode()" class="arch-node w-full max-w-[300px] sm:max-w-[280px] p-3 sm:p-3.5">
+                                        <div class="flex items-center justify-between border-b border-black pb-2 mb-2">
+                                            <span class="font-mono-tech text-[11px] font-semibold">04 // INGÉNIERIE</span>
+                                            <svg viewBox="0 0 24 24" class="w-5 h-5 stroke-black fill-none" stroke-width="1.2">
+                                                <rect x="3" y="4" width="18" height="4"/>
+                                                <line x1="6" y1="8" x2="6" y2="20"/>
+                                                <line x1="18" y1="8" x2="18" y2="20"/>
+                                                <line x1="6" y1="14" x2="18" y2="8"/>
+                                                <line x1="6" y1="14" x2="18" y2="20"/>
+                                            </svg>
+                                        </div>
+                                        <h2 class="text-sm font-semibold uppercase tracking-tight">Ingénierie & Bureaux d'Études</h2>
+                                        <ul class="mt-2 space-y-1 text-xs text-neutral-700 font-mono-tech">
+                                            <li>+ Structure & dimensionnement</li>
+                                            <li>+ Fluides (HVAC, Plomberie, Élec)</li>
+                                            <li>+ Thermique & Normes</li>
+                                        </ul>
+                                        <div class="mt-3 pt-2 border-t border-dashed border-neutral-400 flex justify-between items-center text-[10px] font-mono-tech text-neutral-600">
+                                            <span>ÉTUDES TECHNIQUES</span>
+                                            <span>[DÉTAILS &rarr;]</span>
+                                        </div>
+                                    </article>
+                                </div>
+
+                                <!-- PÔLE 5 : CONTRÔLE, VISA & CHANTIER -->
+                                <div class="flex justify-center lg:justify-end sm:col-span-2 lg:col-span-1">
+                                    <article id="node-chantier" data-node="chantier" onclick="selectNode('chantier')" onmouseenter="hoverNode('chantier')" onmouseleave="unhoverNode()" class="arch-node w-full max-w-[300px] sm:max-w-[280px] p-3 sm:p-3.5">
+                                        <div class="flex items-center justify-between border-b border-black pb-2 mb-2">
+                                            <span class="font-mono-tech text-[11px] font-semibold">05 // CHANTIER</span>
+                                            <svg viewBox="0 0 24 24" class="w-5 h-5 stroke-black fill-none" stroke-width="1.2">
+                                                <path d="M4 20h16"/>
+                                                <path d="M6 20V9l6-5 6 5v11"/>
+                                                <polyline points="9,13 11,15 15,11"/>
+                                            </svg>
+                                        </div>
+                                        <h2 class="text-sm font-semibold uppercase tracking-tight">Contrôle, Visa & Chantier</h2>
+                                        <ul class="mt-2 space-y-1 text-xs text-neutral-700 font-mono-tech">
+                                            <li>+ Validation plans d'exécution</li>
+                                            <li>+ Autorisation de construire</li>
+                                            <li>+ Direction de chantier & réception</li>
+                                        </ul>
+                                        <div class="mt-3 pt-2 border-t border-dashed border-neutral-400 flex justify-between items-center text-[10px] font-mono-tech text-neutral-600">
+                                            <span>EXÉCUTION & LIVRAISON</span>
+                                            <span>[DÉTAILS &rarr;]</span>
+                                        </div>
+                                    </article>
+                                </div>
+
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Légende technique en bas du cadre du schéma -->
+                <div class="border-t border-black pt-3 mt-2 flex flex-wrap items-center justify-between gap-3 text-[11px] font-mono-tech">
+                    <div class="flex flex-wrap items-center gap-4 sm:gap-6">
+                        <div class="flex items-center gap-2">
+                            <svg width="34" height="10" class="overflow-visible">
+                                <line x1="0" y1="5" x2="30" y2="5" stroke="#0a0a0a" stroke-width="1.4" class="flow-line-forward"/>
+                                <polygon points="28,2 34,5 28,8" fill="none" stroke="#0a0a0a" stroke-width="1.2"/>
+                            </svg>
+                            <span>Flux principal de production</span>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <svg width="34" height="10" class="overflow-visible">
+                                <line x1="34" y1="5" x2="4" y2="5" stroke="#0a0a0a" stroke-width="1.1" class="flow-line-backward"/>
+                                <polyline points="7,2 1,5 7,8" fill="none" stroke="#0a0a0a" stroke-width="1.1"/>
+                            </svg>
+                            <span>Boucle de rétroaction / Visa / Révision</span>
+                        </div>
+                    </div>
+                    <div class="text-neutral-500 text-[10px] sm:text-[11px]">
+                        TOUCHEZ UN PÔLE POUR INSPECTER SA FICHE
+                    </div>
+                </div>
+            </div>
+
+            <!-- Frise des phases normatives (Loi MOP) au trait -->
+            <div class="border border-black bg-white p-3">
+            <!-- Frise des phases universelles du projet -->
+            <div class="border border-black bg-white p-3">
+                <div class="font-mono-tech text-[10px] uppercase tracking-wider text-neutral-500 mb-2">
+                    CHRONOLOGIE DES PHASES DU PROJET : SÉLECTIONNEZ UNE ÉTAPE
+                </div>
+                <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-1.5 font-mono-tech text-[11px]">
+                    <button onclick="highlightPhase('PROGRAMME')" data-phase="PROGRAMME" class="phase-btn line-btn py-1.5 px-1.5 text-center truncate">01. PROGRAMME</button>
+                    <button onclick="highlightPhase('ESQUISSE')" data-phase="ESQUISSE" class="phase-btn line-btn py-1.5 px-1.5 text-center truncate">02. ESQUISSE</button>
+                    <button onclick="highlightPhase('AVANT PROJET')" data-phase="AVANT PROJET" class="phase-btn line-btn py-1.5 px-1.5 text-center truncate">03. AVANT PROJET</button>
+                    <button onclick="highlightPhase('EXÉCUTION')" data-phase="EXÉCUTION" class="phase-btn line-btn py-1.5 px-1.5 text-center truncate">04. EXÉCUTION</button>
+                    <button onclick="highlightPhase('CONSULTATION')" data-phase="CONSULTATION" class="phase-btn line-btn py-1.5 px-1.5 text-center truncate">05. CONSULTATION</button>
+                    <button onclick="highlightPhase('CHANTIER')" data-phase="CHANTIER" class="phase-btn line-btn py-1.5 px-1.5 text-center truncate">06. CHANTIER</button>
+                </div>
+            </div>
+        </section>
+
+        <!-- Colonne Droite : Fiche Technique Détaillée (4 cols sur xl, adaptative sur mobile) -->
+        <aside id="inspector-panel" class="xl:col-span-4 border border-black bg-white p-4 sm:p-5 xl:sticky xl:top-20">
+            
+            <!-- Cartouche supérieur de la fiche -->
+            <div class="flex items-center justify-between border-b border-black pb-3">
+                <div>
+                    <span class="font-mono-tech text-[10px] uppercase tracking-widest text-neutral-500 block">FICHE TECHNIQUE D'INTERVENTION</span>
+                    <h3 id="panel-title" class="text-sm sm:text-base font-semibold uppercase tracking-tight mt-0.5">
+                        02 // ATELIERAN Architecture
+                    </h3>
+                </div>
+                <div id="panel-code" class="border border-black px-2 py-1 font-mono-tech text-xs font-semibold shrink-0">
+                    ARCHI 02
+                </div>
+            </div>
+
+            <!-- Rôle & Responsabilité -->
+            <div class="mt-4">
+                <div class="font-mono-tech text-[11px] uppercase font-semibold border-b border-dashed border-neutral-400 pb-1 mb-2">
+                    1. Rôle & Périmètre d'action
+                </div>
+                <p id="panel-role" class="text-xs sm:text-sm text-neutral-800 leading-relaxed">
+                    Garant de la qualité architecturale, urbaine et fonctionnelle au sein d'ATELIERAN. Traduit le programme du Maître d'Ouvrage en parti architectural et pilote la synthèse entre la maquette BIM et les études techniques.
+                </p>
+            </div>
+
+            <!-- Acteurs impliqués -->
+            <div class="mt-4">
+                <div class="font-mono-tech text-[11px] uppercase font-semibold border-b border-dashed border-neutral-400 pb-1 mb-2">
+                    2. Acteurs & Intervenants
+                </div>
+                <div id="panel-actors" class="flex flex-wrap gap-1.5">
+                    <!-- Injecté par JS -->
+                </div>
+            </div>
+
+            <!-- Livrables clés & Formats -->
+            <div class="mt-4">
+                <div class="font-mono-tech text-[11px] uppercase font-semibold border-b border-dashed border-neutral-400 pb-1 mb-2">
+                    3. Livrables Clés & Formats d'Échange
+                </div>
+                <ul id="panel-deliverables" class="space-y-1.5 text-xs font-mono-tech">
+                    <!-- Injecté par JS -->
+                </ul>
+            </div>
+
+            <!-- Outils Collaboratifs / ATELIERAN -->
+            <div class="mt-4">
+                <div class="font-mono-tech text-[11px] uppercase font-semibold border-b border-dashed border-neutral-400 pb-1 mb-2">
+                    4. Écosystème ATELIERAN & Logiciels
+                </div>
+                <div id="panel-tools" class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-xs font-mono-tech">
+                    <!-- Injecté par JS -->
+                </div>
+            </div>
+
+            <!-- Points de contrôle & Jalons -->
+            <div class="mt-4">
+                <div class="font-mono-tech text-[11px] uppercase font-semibold border-b border-dashed border-neutral-400 pb-1 mb-2">
+                    5. Points de Contrôle & Validation
+                </div>
+                <ul id="panel-checkpoints" class="space-y-1.5 text-xs text-neutral-800">
+                    <!-- Injecté par JS -->
+                </ul>
+            </div>
+
+            <!-- Flux entrants / sortants du pôle sélectionné -->
+            <div class="mt-5 pt-3 border-t border-black">
+                <div class="font-mono-tech text-[10px] uppercase text-neutral-500 mb-2">
+                    ÉCHANGES ACTIFS SUR CE PÔLE
+                </div>
+                <div id="panel-connections" class="space-y-1.5 font-mono-tech text-[11px]">
+                    <!-- Injecté par JS -->
+                </div>
+            </div>
+
+        </aside>
+    </main>
+
+    <!-- Pied de page / Cartouche architectural bas -->
+    <footer class="w-full border-t border-black bg-white mt-6">
+        <div class="max-w-[1680px] mx-auto px-3 sm:px-6 py-2.5 flex flex-col sm:flex-row items-center justify-between gap-2 font-mono-tech text-[11px] text-neutral-600">
+            <div class="flex flex-wrap items-center justify-center sm:justify-start gap-2 sm:gap-4">
+                <span class="font-semibold text-black">ATELIERAN PROTOCOLE BIM & COLLABORATION</span>
+                <span class="hidden md:inline">|</span>
+                <span class="hidden md:inline">NORME ISO 19650 (GESTION DE L'INFORMATION)</span>
+            </div>
+            <div class="flex items-center gap-2 sm:gap-3">
+                <span>INDICE : RÉV. C</span>
+                <span class="border border-black px-1.5 py-0.5 text-black">ATELIERAN</span>
+            </div>
+        </div>
+    </footer>
+
+    <script>
+        /**
+         * DONNÉES MÉTIER DU WORKFLOW ATELIERAN
+         */
+        const WORKFLOW_NODES = {
+            client: {
+                id: 'client',
+                code: 'CLIENT 01',
+                title: "01 // Maître d'Ouvrage (Client)",
+                role: "Initiateur et financeur de l'opération confiée à ATELIERAN. Définit les objectifs fonctionnels, les exigences environnementales, le calendrier cible et valide chaque jalon majeur (Programme, Esquisse, Avant Projet, Exécution).",
+                actors: [
+                    "Maître d'Ouvrage (Client)",
+                    "Assistant Maîtrise d'Ouvrage",
+                    "Programmistes",
+                    "Utilisateurs finaux"
+                ],
+                deliverables: [
+                    { format: "PDF / DOCX", name: "Programme Technique Détaillé" },
+                    { format: "XLSX", name: "Enveloppe financière prévisionnelle" },
+                    { format: "DWG / PDF", name: "Levé topographique & étude géotechnique" },
+                    { format: "PDF SIGNÉ", name: "Ordres de service & validations d'étape" }
+                ],
+                tools: [
+                    "Plateforme ATELIERAN (Accès Client)",
+                    "Visionneuse IFC Web",
+                    "Validation électronique",
+                    "Tableaux de bord budgétaires"
+                ],
+                checkpoints: [
+                    "Adéquation surface / programme / budget",
+                    "Validation du parti architectural (fin d'Avant Projet)",
+                    "Signature du dossier d'autorisation de construire"
+                ],
+                phases: ['PROGRAMME', 'ESQUISSE', 'AVANT PROJET']
+            },
+            architecte: {
+                id: 'architecte',
+                code: 'ARCHI 02',
+                title: "02 // ATELIERAN Architecture",
+                role: "Chef d'orchestre de la conception chez ATELIERAN. Traduit le programme en esquisses et plans d'architecture, pilote les réunions de synthèse avec l'ingénierie et veille au respect des réglementations.",
+                actors: [
+                    "Architecte Associé ATELIERAN",
+                    "Architecte Chef de Projet",
+                    "Économiste de la construction"
+                ],
+                deliverables: [
+                    { format: "PDF / PLN", name: "Dossier Esquisse & Avant Projet" },
+                    { format: "PDF / DWG", name: "Dossier d'autorisation de construire" },
+                    { format: "DOCX / XLSX", name: "Cahier des charges techniques & Bordereau des quantités" },
+                    { format: "BCF", name: "Comptes rendus de synthèse & arbitrage" }
+                ],
+                tools: [
+                    "Archicad / Revit (Conception)",
+                    "BIMcollab (Gestion BCF)",
+                    "Plateforme Collaborative ATELIERAN",
+                    "Logiciel d'économie & métrés"
+                ],
+                checkpoints: [
+                    "Conformité au règlement d'urbanisme & zonage",
+                    "Respect des normes d'accessibilité et sécurité incendie",
+                    "Cohérence architecturale avant diffusion Exécution"
+                ],
+                phases: ['PROGRAMME', 'ESQUISSE', 'AVANT PROJET', 'EXÉCUTION', 'CONSULTATION', 'CHANTIER']
+            },
+            bim: {
+                id: 'bim',
+                code: 'BIM 03',
+                title: "03 // BIM & Modélisation",
+                role: "Produisent et maintiennent la maquette numérique 3D (jumeau numérique). Extraient les plans 2D (niveaux, coupes, façades), les carnets de détails constructifs et assurent l'interopérabilité des fichiers IFC avec les ingénieurs.",
+                actors: [
+                    "BIM Manager ATELIERAN",
+                    "Coordinateur BIM",
+                    "Dessinateurs Projeteurs",
+                    "Modeleurs 3D"
+                ],
+                deliverables: [
+                    { format: "IFC 2x3 / 4", name: "Maquette numérique architecturale fédérée" },
+                    { format: "DWG / PDF", name: "Plans d'exécution & carnets de détails" },
+                    { format: "XLSX / IFC", name: "Nomenclatures quantitatives (portes, surfaces)" },
+                    { format: "BCF", name: "Rapports de détection de collisions" }
+                ],
+                tools: [
+                    "Revit / Archicad",
+                    "Solibri Model Checker",
+                    "Navisworks Manage",
+                    "Rhino / Grasshopper (Géométrie)"
+                ],
+                checkpoints: [
+                    "Respect de la charte BIM ATELIERAN",
+                    "Zéro collision majeure (Architecture vs Structure/HVAC)",
+                    "Géoréférencement et niveau de détail (LOD 300/400)"
+                ],
+                phases: ['ESQUISSE', 'AVANT PROJET', 'EXÉCUTION', 'CONSULTATION']
+            },
+            bet: {
+                id: 'bet',
+                code: 'ING 04',
+                title: "04 // Ingénierie & Bureaux d'Études",
+                role: "Pôle Ingénierie et partenaires bureaux d'études : assurent la faisabilité technique, structurelle et environnementale. Dimensionnent les ouvrages porteurs et les réseaux fluides à partir de la maquette architecturale.",
+                actors: [
+                    "Ingénieur Structure (Béton / Bois / Métal)",
+                    "Ingénieur Fluides (HVAC / Plomberie / Électricité)",
+                    "Thermicien & Acousticien",
+                    "Ingénieur Infrastructures & VRD"
+                ],
+                deliverables: [
+                    { format: "IFC / DWG", name: "Maquettes Structure & Réseaux Fluides" },
+                    { format: "PDF", name: "Notes de calculs & descentes de charges" },
+                    { format: "XML / PDF", name: "Étude thermique & performance énergétique" },
+                    { format: "DWG", name: "Plans de réservations gros oeuvre" }
+                ],
+                tools: [
+                    "Revit MEP / Tekla Structures",
+                    "Robot Structural Analysis",
+                    "Simulation Thermique Dynamique",
+                    "Serveur ATELIERAN / Visionneuse BCF"
+                ],
+                checkpoints: [
+                    "Validation du prédimensionnement structurel",
+                    "Passage des gaines techniques et hauteurs sous plafond",
+                    "Atteinte des objectifs carbone et énergie"
+                ],
+                phases: ['AVANT PROJET', 'EXÉCUTION', 'CONSULTATION']
+            },
+            chantier: {
+                id: 'chantier',
+                code: 'CHANT 05',
+                title: "05 // Contrôle, Visa & Chantier",
+                role: "Phase de concrétisation : obtention de l'autorisation de construire, visa technique des plans d'exécution des entreprises, direction des travaux sur site par ATELIERAN et levée des réserves jusqu'à la livraison.",
+                actors: [
+                    "Directeur de Travaux ATELIERAN",
+                    "Bureau de Contrôle Technique",
+                    "Coordonnateur Sécurité & Santé",
+                    "Entreprises de travaux (Gros oeuvre / Corps d'état)"
+                ],
+                deliverables: [
+                    { format: "PDF / TAMPON", name: "Fiches de validation & visa d'exécution" },
+                    { format: "AUTORISATION", name: "Autorisation de construire validée" },
+                    { format: "PDF", name: "Comptes rendus de chantier hebdomadaires" },
+                    { format: "IFC / PDF", name: "Dossier des Ouvrages Exécutés (livraison)" }
+                ],
+                tools: [
+                    "Dalux Field / Finalcad (Suivi mobile)",
+                    "Plateforme ATELIERAN Suivi des Visas",
+                    "Tablette terrain & relevés 3D",
+                    "Archivage numérique ATELIERAN"
+                ],
+                checkpoints: [
+                    "Visa conforme des plans d'atelier et de chantier",
+                    "Conformité d'exécution sur site (tolérances)",
+                    "Réception des travaux et remise du dossier final"
+                ],
+                phases: ['CONSULTATION', 'CHANTIER']
+            }
+        };
+
+        /**
+         * DÉFINITION DES LIAISONS (FLUX PRINCIPAUX & BOUCLES DE RÉTROACTION)
+         */
+        const WORKFLOW_LINKS = [
+            {
+                id: 'link-client-archi',
+                from: 'client',
+                to: 'architecte',
+                type: 'forward',
+                label: 'Programme / Budget',
+                curveOffset: 0
+            },
+            {
+                id: 'link-archi-client',
+                from: 'architecte',
+                to: 'client',
+                type: 'feedback',
+                label: 'Validation Avant Projet',
+                curveOffset: -26
+            },
+            {
+                id: 'link-archi-bim',
+                from: 'architecte',
+                to: 'bim',
+                type: 'forward',
+                label: 'Esquisses / Directives',
+                curveOffset: 0
+            },
+            {
+                id: 'link-bim-archi',
+                from: 'bim',
+                to: 'architecte',
+                type: 'feedback',
+                label: 'Extraction Plans & Vues',
+                curveOffset: -26
+            },
+            {
+                id: 'link-bim-bet',
+                from: 'bim',
+                to: 'bet',
+                type: 'forward',
+                label: 'Export Maquette IFC',
+                curveOffset: 16
+            },
+            {
+                id: 'link-bet-bim',
+                from: 'bet',
+                to: 'bim',
+                type: 'feedback',
+                label: 'Collisions / Réservations',
+                curveOffset: -18
+            },
+            {
+                id: 'link-bet-archi',
+                from: 'bet',
+                to: 'architecte',
+                type: 'feedback',
+                label: 'Notes calcul / Normes',
+                curveOffset: 14
+            },
+            {
+                id: 'link-bet-chantier',
+                from: 'bet',
+                to: 'chantier',
+                type: 'forward',
+                label: 'Cahiers Techniques',
+                curveOffset: 0
+            },
+            {
+                id: 'link-bim-chantier',
+                from: 'bim',
+                to: 'chantier',
+                type: 'forward',
+                label: 'Plans Exécution / DWG',
+                curveOffset: 18
+            },
+            {
+                id: 'link-chantier-archi',
+                from: 'chantier',
+                to: 'architecte',
+                type: 'feedback',
+                label: 'Demande Visa / Aléas',
+                curveOffset: 38
+            }
+        ];
+
+        /**
+         * SCÉNARIO DE SIMULATION PAS À PAS D'UNE MODIFICATION ARCHITECTURALE
+         */
+        const SIMULATION_STEPS = [
+            {
+                step: 1,
+                badge: "ÉTAPE 1/5 // DEMANDE CLIENT",
+                node: "client",
+                link: "link-client-archi",
+                description: "Le Maître d'Ouvrage demande l'ajout d'une mezzanine et une optimisation thermique sur la façade principale.",
+                deliverable: "FICHE MODIFICATIVE CLIENT 04 (PDF)"
+            },
+            {
+                step: 2,
+                badge: "ÉTAPE 2/5 // CONCEPTION ATELIERAN",
+                node: "architecte",
+                link: "link-archi-bim",
+                description: "L'Architecte Chef de Projet ATELIERAN redessine le principe spatial et transmet les directives au pôle BIM.",
+                deliverable: "CROQUIS COTÉ + NOTE DE SYNTHÈSE"
+            },
+            {
+                step: 3,
+                badge: "ÉTAPE 3/5 // MISE À JOUR BIM",
+                node: "bim",
+                link: "link-bim-bet",
+                description: "Les modeleurs BIM mettent à jour la maquette 3D (Indice C) et publient l'IFC sur la plateforme ATELIERAN.",
+                deliverable: "MAQUETTE_ATELIERAN_IND_C.IFC"
+            },
+            {
+                step: 4,
+                badge: "ÉTAPE 4/5 // VÉRIFICATION INGÉNIERIE",
+                node: "bet",
+                link: "link-bet-bim",
+                description: "Les bureaux d'études Structure & Thermique recalculent les portées et renvoient les réservations via BCF.",
+                deliverable: "RAPPORT_COLLISION_ING.BCF + NOTE CALCUL"
+            },
+            {
+                step: 5,
+                badge: "ÉTAPE 5/5 // VISA & EXÉCUTION",
+                node: "chantier",
+                link: "link-bim-chantier",
+                description: "Après synthèse finale, les plans d'exécution Indice C reçoivent le visa « Bon pour exécution » chantier.",
+                deliverable: "CARNET_EXECUTION_IND_C.PDF [VISA OK]"
+            }
+        ];
+
+        // État global de l'application
+        let state = {
+            selectedNode: 'architecte',
+            hoveredNode: null,
+            showFeedback: true,
+            isSimulating: false,
+            simStepIndex: 0,
+            activePhase: null,
+            zoom: 1,
+            panX: 0,
+            panY: 0,
+            isExporting: false
+        };
+
+        /**
+         * INITIALISATION AU CHARGEMENT
+         */
+        window.addEventListener('DOMContentLoaded', () => {
+            selectNode('architecte');
+            drawConnections();
+            setupPanAndZoom();
+            window.addEventListener('resize', debounce(() => {
+                drawConnections();
+            }, 100));
+        });
+
+        function debounce(fn, delay) {
+            let timer;
+            return (...args) => {
+                clearTimeout(timer);
+                timer = setTimeout(() => fn(...args), delay);
+            };
+        }
+
+        /**
+         * ZOOM & PANORAMIQUE ADAPTATIF (TACTILE + SOURIS)
+         */
+        function setupPanAndZoom() {
+            const wrapper = document.getElementById('viewport-wrapper');
+            const stage = document.getElementById('zoom-stage');
+            if (!wrapper || !stage) return;
+
+            let isDragging = false;
+            let startX = 0;
+            let startY = 0;
+
+            wrapper.addEventListener('mousedown', (e) => {
+                if (state.zoom <= 1) return;
+                if (e.target.closest('.arch-node')) return;
+                isDragging = true;
+                stage.classList.add('is-dragging');
+                startX = e.clientX - state.panX;
+                startY = e.clientY - state.panY;
+            });
+
+            window.addEventListener('mousemove', (e) => {
+                if (!isDragging) return;
+                state.panX = e.clientX - startX;
+                state.panY = e.clientY - startY;
+                applyTransform();
+            });
+
+            window.addEventListener('mouseup', () => {
+                if (isDragging) {
+                    isDragging = false;
+                    stage.classList.remove('is-dragging');
+                }
+            });
+
+            // Support tactile pour panoramique lorsqu'un zoom est actif
+            wrapper.addEventListener('touchstart', (e) => {
+                if (state.zoom <= 1 || e.touches.length !== 1) return;
+                isDragging = true;
+                stage.classList.add('is-dragging');
+                startX = e.touches[0].clientX - state.panX;
+                startY = e.touches[0].clientY - state.panY;
+            }, { passive: true });
+
+            wrapper.addEventListener('touchmove', (e) => {
+                if (!isDragging || e.touches.length !== 1) return;
+                state.panX = e.touches[0].clientX - startX;
+                state.panY = e.touches[0].clientY - startY;
+                applyTransform();
+            }, { passive: true });
+
+            wrapper.addEventListener('touchend', () => {
+                isDragging = false;
+                stage.classList.remove('is-dragging');
+            });
+        }
+
+        function adjustZoom(delta) {
+            state.zoom = Math.min(1.75, Math.max(0.7, +(state.zoom + delta).toFixed(2)));
+            if (state.zoom === 1) {
+                state.panX = 0;
+                state.panY = 0;
+            }
+            applyTransform();
+        }
+
+        function resetZoom() {
+            state.zoom = 1;
+            state.panX = 0;
+            state.panY = 0;
+            applyTransform();
+        }
+
+        function applyTransform() {
+            const stage = document.getElementById('zoom-stage');
+            const label = document.getElementById('zoom-level-label');
+            if (stage) {
+                stage.style.transform = `translate(${state.panX}px, ${state.panY}px) scale(${state.zoom})`;
+            }
+            if (label) {
+                label.textContent = `${Math.round(state.zoom * 100)}%`;
+            }
+        }
+
+        /**
+         * NAVIGATION MOBILE VERS LA FICHE TECHNIQUE
+         */
+        function toggleMobileInspector() {
+            const panel = document.getElementById('inspector-panel');
+            if (panel) {
+                panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
+        }
+
+        /**
+         * DESSIN DYNAMIQUE DES LIAISONS SVG ENTRE LES CARTES HTML
+         */
+        function drawConnections() {
+            const canvas = document.getElementById('diagram-canvas');
+            const pathsLayer = document.getElementById('paths-layer');
+            const labelsLayer = document.getElementById('labels-layer');
+            const particlesLayer = document.getElementById('particles-layer');
+
+            if (!canvas || !pathsLayer) return;
+
+            const canvasRect = canvas.getBoundingClientRect();
+            const scale = state.zoom || 1;
+
+            pathsLayer.innerHTML = '';
+            labelsLayer.innerHTML = '';
+            particlesLayer.innerHTML = '';
+
+            // Récupérer les centres et bords des noeuds (normalisés par rapport au zoom)
+            const nodeBoxes = {};
+            Object.keys(WORKFLOW_NODES).forEach(key => {
+                const el = document.getElementById(`node-${key}`);
+                if (el) {
+                    const r = el.getBoundingClientRect();
+                    nodeBoxes[key] = {
+                        left: (r.left - canvasRect.left) / scale,
+                        right: (r.right - canvasRect.left) / scale,
+                        top: (r.top - canvasRect.top) / scale,
+                        bottom: (r.bottom - canvasRect.top) / scale,
+                        cx: ((r.left + r.right) / 2 - canvasRect.left) / scale,
+                        cy: ((r.top + r.bottom) / 2 - canvasRect.top) / scale,
+                        width: r.width / scale,
+                        height: r.height / scale
+                    };
+                }
+            });
+
+            const focusNode = state.isSimulating
+                ? SIMULATION_STEPS[state.simStepIndex].node
+                : (state.hoveredNode || state.selectedNode);
+
+            const activeSimLink = state.isSimulating
+                ? SIMULATION_STEPS[state.simStepIndex].link
+                : null;
+
+            WORKFLOW_LINKS.forEach(link => {
+                if (link.type === 'feedback' && !state.showFeedback && !state.isSimulating) {
+                    return;
+                }
+
+                const src = nodeBoxes[link.from];
+                const dst = nodeBoxes[link.to];
+                if (!src || !dst) return;
+
+                const { pathD, labelX, labelY } = computeOrthogonalOrCurvedPath(src, dst, link);
+
+                let isHighlighted = false;
+                let isDimmed = false;
+
+                if (state.isSimulating) {
+                    isHighlighted = (link.id === activeSimLink);
+                    isDimmed = !isHighlighted;
+                } else if (focusNode) {
+                    isHighlighted = (link.from === focusNode || link.to === focusNode);
+                    isDimmed = !isHighlighted;
+                }
+
+                const pathEl = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+                pathEl.setAttribute('d', pathD);
+                pathEl.setAttribute('id', link.id);
+                pathEl.setAttribute('fill', 'none');
+                pathEl.setAttribute('stroke', '#0a0a0a');
+                pathEl.setAttribute('stroke-width', isHighlighted ? '2' : (link.type === 'forward' ? '1.3' : '1'));
+                pathEl.setAttribute('marker-start', 'url(#dot-origin)');
+                pathEl.setAttribute('marker-end', link.type === 'forward' ? 'url(#arrow-solid)' : 'url(#arrow-feedback)');
+
+                let classes = link.type === 'forward' ? 'flow-line-forward' : 'flow-line-backward';
+                if (isHighlighted) classes += ' flow-line-active';
+                if (isDimmed) classes += ' flow-line-dimmed';
+                pathEl.setAttribute('class', classes);
+
+                pathsLayer.appendChild(pathEl);
+
+                // Particule animée sur les liens actifs
+                if (isHighlighted) {
+                    const rectParticle = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+                    rectParticle.setAttribute('width', '6');
+                    rectParticle.setAttribute('height', '6');
+                    rectParticle.setAttribute('x', '-3');
+                    rectParticle.setAttribute('y', '-3');
+                    rectParticle.setAttribute('fill', '#ffffff');
+                    rectParticle.setAttribute('stroke', '#0a0a0a');
+                    rectParticle.setAttribute('stroke-width', '1.5');
+
+                    const animateMotion = document.createElementNS('http://www.w3.org/2000/svg', 'animateMotion');
+                    animateMotion.setAttribute('dur', '1.8s');
+                    animateMotion.setAttribute('repeatCount', 'indefinite');
+                    animateMotion.setAttribute('path', pathD);
+                    animateMotion.setAttribute('rotate', 'auto');
+
+                    rectParticle.appendChild(animateMotion);
+                    particlesLayer.appendChild(rectParticle);
+                }
+
+                // Étiquette technique sur le lien
+                if (isHighlighted || (!isDimmed && window.innerWidth >= 640)) {
+                    const gLabel = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+                    if (isDimmed) gLabel.setAttribute('opacity', '0.25');
+
+                    const textWidth = link.label.length * 5.8 + 10;
+                    const bgRect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+                    bgRect.setAttribute('x', labelX - textWidth / 2);
+                    bgRect.setAttribute('y', labelY - 8);
+                    bgRect.setAttribute('width', textWidth);
+                    bgRect.setAttribute('height', 15);
+                    bgRect.setAttribute('fill', '#ffffff');
+                    bgRect.setAttribute('stroke', isHighlighted ? '#0a0a0a' : '#a3a3a3');
+                    bgRect.setAttribute('stroke-width', isHighlighted ? '1' : '0.6');
+
+                    const textEl = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+                    textEl.setAttribute('x', labelX);
+                    textEl.setAttribute('y', labelY + 2.5);
+                    textEl.setAttribute('text-anchor', 'middle');
+                    textEl.setAttribute('fill', '#0a0a0a');
+                    textEl.setAttribute('font-family', 'IBM Plex Mono, monospace');
+                    textEl.setAttribute('font-size', '9.5');
+                    if (isHighlighted) textEl.setAttribute('font-weight', '600');
+                    textEl.textContent = link.label;
+
+                    gLabel.appendChild(bgRect);
+                    gLabel.appendChild(textEl);
+                    labelsLayer.appendChild(gLabel);
+                }
+            });
+        }
+
+        /**
+         * CALCUL DES POINTS D'ANCRAGE ET COURBES ARCHITECTURALES ENTRE DEUX BOÎTES
+         */
+        function computeOrthogonalOrCurvedPath(src, dst, link) {
+            const dx = dst.cx - src.cx;
+            const dy = dst.cy - src.cy;
+            const offset = link.curveOffset || 0;
+
+            let startX, startY, endX, endY;
+
+            // Disposition principalement horizontale
+            if (Math.abs(dy) < 60 && Math.abs(dx) > 40) {
+                if (dx > 0) {
+                    startX = src.right;
+                    endX = dst.left;
+                } else {
+                    startX = src.left;
+                    endX = dst.right;
+                }
+                startY = src.cy + offset * 0.6;
+                endY = dst.cy + offset * 0.6;
+
+                const midX = (startX + endX) / 2;
+                const ctrlY = startY + offset * 1.1;
+                const pathD = `M ${startX} ${startY} Q ${midX} ${ctrlY} ${endX} ${endY}`;
+                return {
+                    pathD,
+                    labelX: midX,
+                    labelY: (startY + ctrlY) / 2
+                };
+            }
+
+            // Disposition principalement verticale
+            if (Math.abs(dx) < 60 && Math.abs(dy) > 40) {
+                if (dy > 0) {
+                    startY = src.bottom;
+                    endY = dst.top;
+                } else {
+                    startY = src.top;
+                    endY = dst.bottom;
+                }
+                startX = src.cx + offset * 0.8;
+                endX = dst.cx + offset * 0.8;
+
+                const midY = (startY + endY) / 2;
+                const ctrlX = startX + offset * 1.2;
+                const pathD = `M ${startX} ${startY} Q ${ctrlX} ${midY} ${endX} ${endY}`;
+                return {
+                    pathD,
+                    labelX: (startX + ctrlX) / 2,
+                    labelY: midY
+                };
+            }
+
+            // Disposition diagonale
+            if (dy > 0) {
+                startY = src.bottom;
+                endY = dst.top;
+            } else {
+                startY = src.top;
+                endY = dst.bottom;
+            }
+            startX = src.cx + (dx > 0 ? 25 : -25) + offset * 0.4;
+            endX = dst.cx + (dx > 0 ? -25 : 25) + offset * 0.4;
+
+            const midX = (startX + endX) / 2 + offset * 1.3;
+            const midY = (startY + endY) / 2 - offset * 0.6;
+            const pathD = `M ${startX} ${startY} Q ${midX} ${midY} ${endX} ${endY}`;
+
+            return {
+                pathD,
+                labelX: (startX + 2 * midX + endX) / 4,
+                labelY: (startY + 2 * midY + endY) / 4
+            };
+        }
+
+        /**
+         * SÉLECTION D'UN PÔLE ET MISE À JOUR DE LA FICHE TECHNIQUE
+         */
+        function selectNode(nodeId) {
+            state.selectedNode = nodeId;
+            state.activePhase = null;
+            updatePhaseButtons();
+
+            document.querySelectorAll('.arch-node').forEach(el => {
+                el.classList.remove('selected', 'dimmed');
+                if (el.dataset.node === nodeId) {
+                    el.classList.add('selected');
+                }
+            });
+
+            const badge = document.getElementById('drawer-badge');
+            if (badge && WORKFLOW_NODES[nodeId]) {
+                badge.textContent = WORKFLOW_NODES[nodeId].code;
+            }
+
+            renderSidePanel(nodeId);
+            drawConnections();
+        }
+
+        function hoverNode(nodeId) {
+            if (state.isSimulating) return;
+            state.hoveredNode = nodeId;
+            drawConnections();
+        }
+
+        function unhoverNode() {
+            if (state.isSimulating) return;
+            state.hoveredNode = null;
+            drawConnections();
+        }
+
+        /**
+         * RENDU DE LA FICHE TECHNIQUE LATÉRALE
+         */
+        function renderSidePanel(nodeId) {
+            const data = WORKFLOW_NODES[nodeId];
+            if (!data) return;
+
+            document.getElementById('panel-title').textContent = data.title;
+            document.getElementById('panel-code').textContent = data.code;
+            document.getElementById('panel-role').textContent = data.role;
+
+            const actorsEl = document.getElementById('panel-actors');
+            actorsEl.innerHTML = data.actors.map(actor => `
+                <span class="border border-black px-2 py-0.5 text-xs font-mono-tech bg-white">
+                    ${actor}
+                </span>
+            `).join('');
+
+            const deliverablesEl = document.getElementById('panel-deliverables');
+            deliverablesEl.innerHTML = data.deliverables.map(item => `
+                <li class="flex items-start justify-between gap-2 border-b border-dotted border-neutral-300 pb-1">
+                    <span class="text-neutral-800">&bull; ${item.name}</span>
+                    <span class="border border-black px-1.5 py-0.2 text-[10px] shrink-0 font-semibold">${item.format}</span>
+                </li>
+            `).join('');
+
+            const toolsEl = document.getElementById('panel-tools');
+            toolsEl.innerHTML = data.tools.map(tool => `
+                <div class="border border-neutral-400 px-2 py-1 text-[11px] truncate" title="${tool}">
+                    &gt; ${tool}
+                </div>
+            `).join('');
+
+            const checkpointsEl = document.getElementById('panel-checkpoints');
+            checkpointsEl.innerHTML = data.checkpoints.map(cp => `
+                <li class="flex items-start gap-2">
+                    <span class="font-mono-tech font-bold">[&#10003;]</span>
+                    <span>${cp}</span>
+                </li>
+            `).join('');
+
+            const connectionsEl = document.getElementById('panel-connections');
+            const relatedLinks = WORKFLOW_LINKS.filter(l => l.from === nodeId || l.to === nodeId);
+            connectionsEl.innerHTML = relatedLinks.map(l => {
+                const isOut = l.from === nodeId;
+                const peerKey = isOut ? l.to : l.from;
+                const peerTitle = WORKFLOW_NODES[peerKey].code;
+                const arrow = isOut ? '&rarr; VERS' : '&larr; DE';
+                const tag = l.type === 'feedback' ? '[RÉTRO]' : '[FLUX]';
+                return `
+                    <div class="flex items-center justify-between border border-neutral-300 px-2 py-1 gap-2">
+                        <span class="truncate"><strong>${arrow} ${peerTitle}</strong> : ${l.label}</span>
+                        <span class="text-[10px] text-neutral-500 shrink-0">${tag}</span>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        /**
+         * GESTION DE LA SIMULATION PAS-À-PAS
+         */
+        function toggleSimulation() {
+            state.isSimulating = !state.isSimulating;
+            const btnText = document.getElementById('btn-simulate-text');
+            const btn = document.getElementById('btn-simulate');
+            const stepper = document.getElementById('sim-stepper');
+            const banner = document.getElementById('sim-banner');
+
+            if (state.isSimulating) {
+                state.simStepIndex = 0;
+                btnText.textContent = "Arrêter";
+                btn.classList.add('active-mode');
+                stepper.classList.remove('hidden');
+                stepper.classList.add('flex');
+                banner.classList.remove('hidden');
+                applySimulationStep();
+            } else {
+                btnText.textContent = "Simuler un cycle";
+                btn.classList.remove('active-mode');
+                stepper.classList.add('hidden');
+                stepper.classList.remove('flex');
+                banner.classList.add('hidden');
+                selectNode(state.selectedNode || 'architecte');
+            }
+        }
+
+        function nextSimStep() {
+            if (state.simStepIndex < SIMULATION_STEPS.length - 1) {
+                state.simStepIndex++;
+            } else {
+                state.simStepIndex = 0;
+            }
+            applySimulationStep();
+        }
+
+        function prevSimStep() {
+            if (state.simStepIndex > 0) {
+                state.simStepIndex--;
+                applySimulationStep();
+            }
+        }
+
+        function applySimulationStep() {
+            const current = SIMULATION_STEPS[state.simStepIndex];
+            document.getElementById('sim-step-indicator').textContent = `${current.step}/${SIMULATION_STEPS.length}`;
+            document.getElementById('sim-badge').textContent = current.badge;
+            document.getElementById('sim-description').textContent = current.description;
+            document.getElementById('sim-deliverable').textContent = `TRANSIT : ${current.deliverable}`;
+
+            document.getElementById('btn-prev-step').disabled = (state.simStepIndex === 0);
+
+            document.querySelectorAll('.arch-node').forEach(el => {
+                el.classList.remove('selected', 'dimmed');
+                if (el.dataset.node === current.node) {
+                    el.classList.add('selected');
+                } else {
+                    el.classList.add('dimmed');
+                }
+            });
+
+            renderSidePanel(current.node);
+            drawConnections();
+        }
+
+        /**
+         * FILTRAGE PAR PHASE LOI MOP (ESQ, APS, APD, PC, PRO, EXE, VISA, DET)
+         */
+        function highlightPhase(phaseCode) {
+            if (state.isSimulating) toggleSimulation();
+
+            if (state.activePhase === phaseCode) {
+                state.activePhase = null;
+                updatePhaseButtons();
+                selectNode(state.selectedNode);
+                return;
+            }
+
+            state.activePhase = phaseCode;
+            updatePhaseButtons();
+
+            let firstMatchingNode = null;
+            document.querySelectorAll('.arch-node').forEach(el => {
+                const key = el.dataset.node;
+                const nodeData = WORKFLOW_NODES[key];
+                const isMatch = nodeData.phases.includes(phaseCode);
+                el.classList.remove('selected', 'dimmed');
+                if (isMatch) {
+                    el.classList.add('selected');
+                    if (!firstMatchingNode) firstMatchingNode = key;
+                } else {
+                    el.classList.add('dimmed');
+                }
+            });
+
+            if (firstMatchingNode) {
+                state.selectedNode = firstMatchingNode;
+                renderSidePanel(firstMatchingNode);
+            }
+            drawConnections();
+        }
+
+        function updatePhaseButtons() {
+            document.querySelectorAll('.phase-btn').forEach(btn => {
+                if (btn.dataset.phase === state.activePhase) {
+                    btn.classList.add('active-mode');
+                } else {
+                    btn.classList.remove('active-mode');
+                }
+            });
+        }
+
+        /**
+         * AFFICHER / MASQUER LES BOUCLES DE RÉTROACTION
+         */
+        function toggleFeedbackLoops() {
+            state.showFeedback = !state.showFeedback;
+            const btn = document.getElementById('btn-toggle-feedback');
+            if (state.showFeedback) {
+                btn.classList.add('active-mode');
+            } else {
+                btn.classList.remove('active-mode');
+            }
+            drawConnections();
+        }
+
+        /**
+         * RÉINITIALISATION COMPLÈTE DE LA VUE
+         */
+        function resetView() {
+            if (state.isSimulating) {
+                toggleSimulation();
+            }
+            resetZoom();
+            state.activePhase = null;
+            state.showFeedback = true;
+            document.getElementById('btn-toggle-feedback').classList.add('active-mode');
+            updatePhaseButtons();
+            selectNode('architecte');
+        }
+
+        /**
+         * ============================================================================
+         * MOTEUR DE RENDU VECTORIEL SUR CANVAS POUR EXPORT JPEG & GIF ANIMÉ OPTIMISÉ
+         * ============================================================================
+         */
+        function showExportProgress(badge, text, percent) {
+            const bar = document.getElementById('export-status-bar');
+            const badgeEl = document.getElementById('export-status-badge');
+            const textEl = document.getElementById('export-status-text');
+            const fillEl = document.getElementById('export-progress-fill');
+
+            bar.classList.remove('hidden');
+            badgeEl.textContent = badge;
+            textEl.textContent = text;
+            fillEl.style.width = `${percent}%`;
+        }
+
+        function hideExportProgress(delay = 2200) {
+            setTimeout(() => {
+                document.getElementById('export-status-bar').classList.add('hidden');
+            }, delay);
+        }
+
+        /**
+         * Dessine une image complète du schéma architectural monochrome sur un Canvas 2D
+         * @param {CanvasRenderingContext2D} ctx
+         * @param {number} width
+         * @param {number} height
+         * @param {number} animPhase - Valeur de 0 à 1 pour l'animation des flux et particules
+         */
+        function renderArchitecturalFrameToCanvas(ctx, width, height, animPhase = 0) {
+            // 1. Fond blanc pur
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, width, height);
+
+            // 2. Grille millimétrée discrète
+            ctx.strokeStyle = '#f2f2f2';
+            ctx.lineWidth = 1;
+            for (let x = 0; x <= width; x += 25) {
+                ctx.beginPath();
+                ctx.moveTo(x, 0);
+                ctx.lineTo(x, height);
+                ctx.stroke();
+            }
+            for (let y = 0; y <= height; y += 25) {
+                ctx.beginPath();
+                ctx.moveTo(0, y);
+                ctx.lineTo(width, y);
+                ctx.stroke();
+            }
+
+            // 3. Cadre extérieur technique & cartouche d'en-tête
+            const margin = 24;
+            ctx.strokeStyle = '#0a0a0a';
+            ctx.lineWidth = 1.5;
+            ctx.strokeRect(margin, margin, width - margin * 2, height - margin * 2);
+
+            // Bandeau titre haut
+            const headerH = 58;
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(margin, margin, width - margin * 2, headerH);
+            ctx.beginPath();
+            ctx.moveTo(margin, margin + headerH);
+            ctx.lineTo(width - margin, margin + headerH);
+            ctx.stroke();
+
+            ctx.fillStyle = '#0a0a0a';
+            ctx.font = '600 16px "IBM Plex Mono", monospace';
+            ctx.textAlign = 'left';
+            ctx.fillText('WORKFLOW COLLABORATIF ATELIERAN', margin + 16, margin + 26);
+
+            ctx.font = '400 11px "IBM Plex Mono", monospace';
+            ctx.fillStyle = '#404040';
+            ctx.fillText('SCHÉMA SYNOPTIQUE // PROTOCOLE BIM & COLLABORATION NORME ISO 19650', margin + 16, margin + 45);
+
+            ctx.textAlign = 'right';
+            ctx.fillStyle = '#0a0a0a';
+            ctx.fillText('ATELIERAN // INDICE RÉV. C', width - margin - 16, margin + 26);
+            ctx.fillStyle = '#525252';
+            ctx.fillText('PHASES : PROGRAMME > ESQUISSE > AVANT PROJET > EXÉCUTION > CONSULTATION > CHANTIER', width - margin - 16, margin + 45);
+
+            // 4. Coordonnées fixes normalisées des 5 pôles sur le plan d'export (1200 x 720)
+            const boxes = {
+                client:     { x: 65,  y: 135, w: 300, h: 165, code: '01 // CLIENT', title: "MAÎTRE D'OUVRAGE (CLIENT)", items: ['+ Expression des besoins', '+ Programme architectural', '+ Enveloppe budgétaire'], footer: 'ÉTAPE : PROGRAMME' },
+                architecte: { x: 450, y: 135, w: 300, h: 165, code: '02 // ATELIERAN', title: 'ATELIERAN ARCHITECTURE', items: ['+ Esquisse & Avant Projet', '+ Parti architectural', '+ Synthèse & coordination'], footer: 'ESQUISSE > EXÉCUTION' },
+                bim:        { x: 835, y: 135, w: 300, h: 165, code: '03 // BIM 3D', title: 'BIM & MODÉLISATION', items: ['+ Maquette 3D paramétrique', '+ Plans d\'exécution', '+ Détails techniques & coupes'], footer: 'FORMAT : IFC / RVT / DWG' },
+                bet:        { x: 450, y: 410, w: 300, h: 165, code: '04 // INGÉNIERIE', title: "INGÉNIERIE & BUREAUX D'ÉTUDES", items: ['+ Structure & dimensionnement', '+ Fluides (HVAC, Plomb, Élec)', '+ Thermique & Normes'], footer: 'ÉTUDES TECHNIQUES' },
+                chantier:   { x: 835, y: 410, w: 300, h: 165, code: '05 // CHANTIER', title: 'CONTRÔLE, VISA & CHANTIER', items: ['+ Validation plans d\'exécution', '+ Autorisation de construire', '+ Direction de chantier & réception'], footer: 'EXÉCUTION & LIVRAISON' }
+            };
+
+            // Encart Référentiel ATELIERAN en bas à gauche
+            ctx.save();
+            ctx.setLineDash([4, 4]);
+            ctx.strokeStyle = '#525252';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(85, 435, 260, 115);
+            ctx.restore();
+            ctx.textAlign = 'center';
+            ctx.fillStyle = '#525252';
+            ctx.font = '500 10px "IBM Plex Mono", monospace';
+            ctx.fillText('ÉCOSYSTÈME ATELIERAN', 215, 465);
+            ctx.fillStyle = '#0a0a0a';
+            ctx.font = '600 13px "IBM Plex Mono", monospace';
+            ctx.fillText('Serveur Collaboratif', 215, 490);
+            ctx.fillStyle = '#525252';
+            ctx.font = '400 10px "IBM Plex Mono", monospace';
+            ctx.fillText('Détection de collisions & indices', 215, 515);
+
+            // 5. Définition des liaisons vectorielles pour le Canvas
+            const links = [
+                { from: [365, 205], ctrl: [407, 205], to: [450, 205], type: 'forward', label: 'Programme / Budget', lx: 407, ly: 192 },
+                { from: [450, 240], ctrl: [407, 265], to: [365, 240], type: 'feedback', label: 'Validation Avant Projet', lx: 407, ly: 278 },
+                { from: [750, 205], ctrl: [792, 205], to: [835, 205], type: 'forward', label: 'Esquisses / Directives', lx: 792, ly: 192 },
+                { from: [835, 240], ctrl: [792, 265], to: [750, 240], type: 'feedback', label: 'Extraction Plans', lx: 792, ly: 278 },
+                { from: [890, 300], ctrl: [820, 360], to: [750, 465], type: 'forward', label: 'Export Maquette IFC', lx: 805, ly: 350 },
+                { from: [750, 495], ctrl: [840, 415], to: [935, 300], type: 'feedback', label: 'Collisions / Réservations', lx: 865, ly: 392 },
+                { from: [585, 410], ctrl: [585, 355], to: [585, 300], type: 'feedback', label: 'Notes calcul / Normes', lx: 585, ly: 355 },
+                { from: [750, 515], ctrl: [792, 515], to: [835, 515], type: 'forward', label: 'Cahiers Techniques', lx: 792, ly: 534 },
+                { from: [1010, 300], ctrl: [1010, 355], to: [1010, 410], type: 'forward', label: 'Plans Exécution / DWG', lx: 1055, ly: 355 },
+                { from: [835, 440], ctrl: [720, 360], to: [645, 300], type: 'feedback', label: 'Demande Visa / Aléas', lx: 695, ly: 378 }
+            ];
+
+            // Tracé des liaisons + particules animées
+            links.forEach((lk, idx) => {
+                if (lk.type === 'feedback' && !state.showFeedback) return;
+
+                ctx.save();
+                ctx.strokeStyle = '#0a0a0a';
+                ctx.lineWidth = lk.type === 'forward' ? 1.5 : 1.1;
+
+                if (lk.type === 'forward') {
+                    ctx.setLineDash([7, 5]);
+                    ctx.lineDashOffset = -animPhase * 24;
+                } else {
+                    ctx.setLineDash([3, 5]);
+                    ctx.lineDashOffset = animPhase * 24;
+                }
+
+                ctx.beginPath();
+                ctx.moveTo(lk.from[0], lk.from[1]);
+                ctx.quadraticCurveTo(lk.ctrl[0], lk.ctrl[1], lk.to[0], lk.to[1]);
+                ctx.stroke();
+                ctx.restore();
+
+                // Flèche à l'extrémité
+                drawArrowhead(ctx, lk.ctrl[0], lk.ctrl[1], lk.to[0], lk.to[1], lk.type === 'forward');
+
+                // Particule carrée animée le long de la courbe quadratique
+                const t = (animPhase + idx * 0.13) % 1;
+                const px = (1 - t) * (1 - t) * lk.from[0] + 2 * (1 - t) * t * lk.ctrl[0] + t * t * lk.to[0];
+                const py = (1 - t) * (1 - t) * lk.from[1] + 2 * (1 - t) * t * lk.ctrl[1] + t * t * lk.to[1];
+
+                ctx.fillStyle = '#ffffff';
+                ctx.strokeStyle = '#0a0a0a';
+                ctx.lineWidth = 1.4;
+                ctx.fillRect(px - 3.5, py - 3.5, 7, 7);
+                ctx.strokeRect(px - 3.5, py - 3.5, 7, 7);
+
+                // Cartouche étiquette du lien
+                ctx.font = '500 9.5px "IBM Plex Mono", monospace';
+                const tw = ctx.measureText(lk.label).width + 10;
+                ctx.fillStyle = '#ffffff';
+                ctx.strokeStyle = '#737373';
+                ctx.lineWidth = 0.8;
+                ctx.fillRect(lk.lx - tw / 2, lk.ly - 8, tw, 15);
+                ctx.strokeRect(lk.lx - tw / 2, lk.ly - 8, tw, 15);
+
+                ctx.fillStyle = '#0a0a0a';
+                ctx.textAlign = 'center';
+                ctx.fillText(lk.label, lk.lx, lk.ly + 2.5);
+            });
+
+            // 6. Dessin des 5 pôles en dessin au trait (contour simple sans double cadre)
+            Object.values(boxes).forEach(b => {
+                // Fond blanc et contour noir simple
+                ctx.fillStyle = '#ffffff';
+                ctx.strokeStyle = '#0a0a0a';
+                ctx.lineWidth = 1.5;
+                ctx.fillRect(b.x, b.y, b.w, b.h);
+                ctx.strokeRect(b.x, b.y, b.w, b.h);
+
+                // Séparateur en-tête de boîte
+                ctx.beginPath();
+                ctx.moveTo(b.x, b.y + 30);
+                ctx.lineTo(b.x + b.w, b.y + 30);
+                ctx.stroke();
+
+                ctx.textAlign = 'left';
+                ctx.fillStyle = '#0a0a0a';
+                ctx.font = '600 11px "IBM Plex Mono", monospace';
+                ctx.fillText(b.code, b.x + 12, b.y + 20);
+
+                ctx.font = '600 13px "Inter", sans-serif';
+                ctx.fillText(b.title, b.x + 12, b.y + 52);
+
+                ctx.font = '400 11px "IBM Plex Mono", monospace';
+                ctx.fillStyle = '#262626';
+                b.items.forEach((item, i) => {
+                    ctx.fillText(item, b.x + 12, b.y + 76 + i * 19);
+                });
+
+                // Pied de boîte pointillé
+                ctx.save();
+                ctx.setLineDash([3, 3]);
+                ctx.strokeStyle = '#737373';
+                ctx.beginPath();
+                ctx.moveTo(b.x + 10, b.y + b.h - 26);
+                ctx.lineTo(b.x + b.w - 10, b.y + b.h - 26);
+                ctx.stroke();
+                ctx.restore();
+
+                ctx.fillStyle = '#525252';
+                ctx.font = '500 10px "IBM Plex Mono", monospace';
+                ctx.fillText(b.footer, b.x + 12, b.y + b.h - 10);
+            });
+
+            // 7. Cartouche légende bas de page
+            const footerY = height - margin - 42;
+            ctx.strokeStyle = '#0a0a0a';
+            ctx.lineWidth = 1.2;
+            ctx.beginPath();
+            ctx.moveTo(margin, footerY);
+            ctx.lineTo(width - margin, footerY);
+            ctx.stroke();
+
+            // Légende flux principal
+            ctx.save();
+            ctx.setLineDash([6, 4]);
+            ctx.beginPath();
+            ctx.moveTo(margin + 18, footerY + 21);
+            ctx.lineTo(margin + 58, footerY + 21);
+            ctx.stroke();
+            ctx.restore();
+            drawArrowhead(ctx, margin + 40, footerY + 21, margin + 62, footerY + 21, true);
+
+            ctx.textAlign = 'left';
+            ctx.fillStyle = '#0a0a0a';
+            ctx.font = '500 11px "IBM Plex Mono", monospace';
+            ctx.fillText('Flux principal de production', margin + 72, footerY + 25);
+
+            // Légende rétroaction
+            ctx.save();
+            ctx.setLineDash([3, 4]);
+            ctx.beginPath();
+            ctx.moveTo(margin + 290, footerY + 21);
+            ctx.lineTo(margin + 330, footerY + 21);
+            ctx.stroke();
+            ctx.restore();
+            drawArrowhead(ctx, margin + 310, footerY + 21, margin + 334, footerY + 21, false);
+            ctx.fillText('Boucle de rétroaction / Visa / Révision', margin + 344, footerY + 25);
+
+            ctx.textAlign = 'right';
+            ctx.font = '600 11px "IBM Plex Mono", monospace';
+            ctx.fillText('ATELIERAN', width - margin - 18, footerY + 25);
+        }
+
+        function drawArrowhead(ctx, fromX, fromY, toX, toY, filled) {
+            const angle = Math.atan2(toY - fromY, toX - fromX);
+            const len = 8;
+            ctx.save();
+            ctx.translate(toX, toY);
+            ctx.rotate(angle);
+            ctx.strokeStyle = '#0a0a0a';
+            ctx.fillStyle = filled ? '#0a0a0a' : '#ffffff';
+            ctx.lineWidth = 1.3;
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.lineTo(-len, -4);
+            if (filled) {
+                ctx.lineTo(-len, 4);
+                ctx.closePath();
+                ctx.fill();
+            } else {
+                ctx.moveTo(0, 0);
+                ctx.lineTo(-len, 4);
+            }
+            ctx.stroke();
+            ctx.restore();
+        }
+
+        /**
+         * EXPORTATION 1 : FICHIER IMAGE JPEG HAUTE NETTETÉ (2400 x 1440 px)
+         */
+        function exportDiagramJPEG() {
+            if (state.isExporting) return;
+            state.isExporting = true;
+
+            showExportProgress('EXPORT JPEG', 'Génération du rendu haute résolution (2400×1440)...', 40);
+
+            requestAnimationFrame(() => {
+                setTimeout(() => {
+                    try {
+                        const baseW = 1200;
+                        const baseH = 720;
+                        const scaleFactor = 2; // Haute netteté Retina / Impression
+
+                        const canvas = document.createElement('canvas');
+                        canvas.width = baseW * scaleFactor;
+                        canvas.height = baseH * scaleFactor;
+
+                        const ctx = canvas.getContext('2d');
+                        ctx.scale(scaleFactor, scaleFactor);
+
+                        renderArchitecturalFrameToCanvas(ctx, baseW, baseH, 0.35);
+
+                        showExportProgress('EXPORT JPEG', 'Compression JPEG optimale en cours...', 85);
+
+                        canvas.toBlob((blob) => {
+                            if (!blob) throw new Error('Erreur de génération JPEG');
+                            const url = URL.createObjectURL(blob);
+                            const link = document.createElement('a');
+                            link.href = url;
+                            link.download = 'workflow-atelieran.jpg';
+                            document.body.appendChild(link);
+                            link.click();
+                            document.body.removeChild(link);
+                            setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+                            showExportProgress('JPEG TÉLÉCHARGÉ', 'Fichier workflow-atelieran.jpg enregistré.', 100);
+                            state.isExporting = false;
+                            hideExportProgress(2500);
+                        }, 'image/jpeg', 0.94);
+                    } catch (err) {
+                        console.error(err);
+                        showExportProgress('ERREUR EXPORT', 'Impossible de générer le JPEG.', 100);
+                        state.isExporting = false;
+                        hideExportProgress(3000);
+                    }
+                }, 60);
+            });
+        }
+
+        /**
+         * EXPORTATION 2 : FICHIER GIF ANIMÉ OPTIMISÉ NOIR & BLANC (ENCODEUR LZW NATIF)
+         * Génère un vrai fichier .gif multi-images fluide sans dépendance externe.
+         */
+        async function exportDiagramGIF() {
+            if (state.isExporting) return;
+            state.isExporting = true;
+
+            const btnGif = document.getElementById('btn-export-gif');
+            btnGif.disabled = true;
+
+            try {
+                const baseW = 1200;
+                const baseH = 720;
+                const gifW = 900; // Résolution optimisée pour un fichier GIF léger et net
+                const gifH = 540;
+                const totalFrames = 14;
+                const frameDelayCs = 8; // 80ms par image (~12.5 fps fluide)
+
+                const renderCanvas = document.createElement('canvas');
+                renderCanvas.width = baseW;
+                renderCanvas.height = baseH;
+                const rCtx = renderCanvas.getContext('2d');
+
+                const smallCanvas = document.createElement('canvas');
+                smallCanvas.width = gifW;
+                smallCanvas.height = gifH;
+                const sCtx = smallCanvas.getContext('2d', { willReadFrequently: true });
+
+                // Palette monochrome 4 niveaux de gris pour une compression LZW ultra-optimisée
+                // Index 0: Blanc (#ffffff), Index 1: Gris clair (#d4d4d4), Index 2: Gris moyen (#737373), Index 3: Noir (#0a0a0a)
+                const palette = [
+                    [255, 255, 255],
+                    [212, 212, 212],
+                    [115, 115, 115],
+                    [10,  10,  10]
+                ];
+
+                const gifEncoder = new MonochromeGIFEncoder(gifW, gifH, palette, frameDelayCs);
+
+                for (let f = 0; f < totalFrames; f++) {
+                    const phase = f / totalFrames;
+                    const pct = Math.round(((f + 1) / totalFrames) * 85);
+                    showExportProgress('EXPORT GIF', `Rendu et encodage image ${f + 1}/${totalFrames}...`, pct);
+
+                    // Rendre l'image vectorielle
+                    renderArchitecturalFrameToCanvas(rCtx, baseW, baseH, phase);
+
+                    // Rééchantillonner proprement vers la taille GIF optimisée
+                    sCtx.fillStyle = '#ffffff';
+                    sCtx.fillRect(0, 0, gifW, gifH);
+                    sCtx.drawImage(renderCanvas, 0, 0, gifW, gifH);
+
+                    const imgData = sCtx.getImageData(0, 0, gifW, gifH).data;
+                    const indexedPixels = new Uint8Array(gifW * gifH);
+
+                    for (let i = 0, p = 0; i < imgData.length; i += 4, p++) {
+                        // Luminance rapide
+                        const lum = (imgData[i] * 77 + imgData[i + 1] * 150 + imgData[i + 2] * 29) >> 8;
+                        if (lum > 235) indexedPixels[p] = 0;      // Blanc
+                        else if (lum > 175) indexedPixels[p] = 1; // Gris clair
+                        else if (lum > 95) indexedPixels[p] = 2;  // Gris moyen
+                        else indexedPixels[p] = 3;                // Noir
+                    }
+
+                    gifEncoder.addFrame(indexedPixels);
+
+                    // Laisser respirer l'interface entre chaque frame
+                    await new Promise(res => setTimeout(res, 15));
+                }
+
+                showExportProgress('EXPORT GIF', 'Finalisation du flux binaire GIF...', 95);
+                const gifBytes = gifEncoder.finish();
+                const blob = new Blob([gifBytes], { type: 'image/gif' });
+                const url = URL.createObjectURL(blob);
+
+                const link = document.createElement('a');
+                link.href = url;
+                link.download = 'workflow-atelieran-anime.gif';
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+                const sizeKo = Math.round(blob.size / 1024);
+                showExportProgress('GIF TÉLÉCHARGÉ', `Animation enregistrée (${sizeKo} Ko — ${totalFrames} images).`, 100);
+            } catch (err) {
+                console.error(err);
+                showExportProgress('ERREUR GIF', 'Échec de l\'encodage GIF.', 100);
+            } finally {
+                state.isExporting = false;
+                btnGif.disabled = false;
+                hideExportProgress(2800);
+            }
+        }
+
+        /**
+         * Encodeur GIF89a autonome avec compression LZW optimisée pour dessins au trait
+         */
+        class MonochromeGIFEncoder {
+            constructor(width, height, palette, delayCs) {
+                this.width = width;
+                this.height = height;
+                this.palette = palette;
+                this.delayCs = delayCs;
+                this.out = [];
+
+                // En-tête GIF89a
+                this.writeStr('GIF89a');
+                this.writeU16(width);
+                this.writeU16(height);
+                // Global Color Table Flag (1), Color Resolution (1 = 2 bits), Sort (0), Size (1 = 4 couleurs)
+                this.out.push(0b10010001);
+                this.out.push(0); // Background Color Index
+                this.out.push(0); // Pixel Aspect Ratio
+
+                // Table des couleurs (4 entrées * 3 octets)
+                for (let i = 0; i < 4; i++) {
+                    const c = palette[i] || [255, 255, 255];
+                    this.out.push(c[0], c[1], c[2]);
+                }
+
+                // Extension boucle infinie NETSCAPE2.0
+                this.out.push(0x21, 0xFF, 0x0B);
+                this.writeStr('NETSCAPE2.0');
+                this.out.push(0x03, 0x01, 0x00, 0x00, 0x00);
+            }
+
+            writeStr(s) {
+                for (let i = 0; i < s.length; i++) {
+                    this.out.push(s.charCodeAt(i));
+                }
+            }
+
+            writeU16(v) {
+                this.out.push(v & 0xFF, (v >> 8) & 0xFF);
+            }
+
+            addFrame(indexedPixels) {
+                // Graphic Control Extension
+                this.out.push(0x21, 0xF9, 0x04, 0x00);
+                this.writeU16(this.delayCs);
+                this.out.push(0x00, 0x00);
+
+                // Image Descriptor
+                this.out.push(0x2C);
+                this.writeU16(0);
+                this.writeU16(0);
+                this.writeU16(this.width);
+                this.writeU16(this.height);
+                this.out.push(0x00);
+
+                // Compression LZW (minCodeSize = 2 pour palette 4 couleurs)
+                const minCodeSize = 2;
+                this.out.push(minCodeSize);
+                const compressed = this.lzwEncode(indexedPixels, minCodeSize);
+
+                // Écriture par sous-blocs de 255 octets max
+                let offset = 0;
+                while (offset < compressed.length) {
+                    const chunkLen = Math.min(255, compressed.length - offset);
+                    this.out.push(chunkLen);
+                    for (let i = 0; i < chunkLen; i++) {
+                        this.out.push(compressed[offset + i]);
+                    }
+                    offset += chunkLen;
+                }
+                this.out.push(0x00); // Fin des données image
+            }
+
+            lzwEncode(pixels, minCodeSize) {
+                const clearCode = 1 << minCodeSize;
+                const eoiCode = clearCode + 1;
+                let nextCode = eoiCode + 1;
+                let codeSize = minCodeSize + 1;
+
+                // Dictionnaire rapide via Map<number, number> : clé = (prefix << 8) | suffix
+                let dict = new Map();
+                const bytes = [];
+                let bitBuffer = 0;
+                let bitCount = 0;
+
+                const emit = (code) => {
+                    bitBuffer |= (code << bitCount);
+                    bitCount += codeSize;
+                    while (bitCount >= 8) {
+                        bytes.push(bitBuffer & 0xFF);
+                        bitBuffer >>= 8;
+                        bitCount -= 8;
+                    }
+                };
+
+                emit(clearCode);
+
+                let prefix = pixels[0];
+                for (let i = 1; i < pixels.length; i++) {
+                    const k = pixels[i];
+                    const key = (prefix << 8) | k;
+                    const found = dict.get(key);
+
+                    if (found !== undefined) {
+                        prefix = found;
+                    } else {
+                        emit(prefix);
+                        if (nextCode < 4096) {
+                            dict.set(key, nextCode++);
+                            if (nextCode > (1 << codeSize) && codeSize < 12) {
+                                codeSize++;
+                            }
+                        } else {
+                            emit(clearCode);
+                            dict.clear();
+                            nextCode = eoiCode + 1;
+                            codeSize = minCodeSize + 1;
+                        }
+                        prefix = k;
+                    }
+                }
+
+                emit(prefix);
+                emit(eoiCode);
+
+                if (bitCount > 0) {
+                    bytes.push(bitBuffer & 0xFF);
+                }
+
+                return bytes;
+            }
+
+            finish() {
+                this.out.push(0x3B); // GIF Trailer
+                return new Uint8Array(this.out);
+            }
+        }
+    </script>
+</body>
+</html>
